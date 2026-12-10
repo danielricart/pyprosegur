@@ -15,14 +15,20 @@ logging.basicConfig(level=logging.DEBUG)
 @click.argument("username")
 @click.argument("password")
 @click.argument("country", type=click.Choice(COUNTRY.keys(), case_sensitive=True))
+@click.option(
+    "--user-agent",
+    default=None,
+    help="Override the User-Agent header (or set PYPROSEGUR_USER_AGENT).",
+)
 @click.pass_context
-async def prosegur(ctx, username, password, country):
+async def prosegur(ctx, username, password, country, user_agent):
     """Set common arguments."""
     ctx.ensure_object(dict)
 
     ctx.obj["username"] = username
     ctx.obj["password"] = password
     ctx.obj["country"] = country
+    ctx.obj["user_agent"] = user_agent
 
 
 @click.command()
@@ -34,7 +40,7 @@ async def list_install(ctx):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installations = await Installation.list(auth)
 
@@ -51,7 +57,7 @@ async def installation(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 
@@ -69,7 +75,7 @@ async def status(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
         r = await installation.panel_status(auth)
@@ -87,7 +93,7 @@ async def arm(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 
@@ -106,7 +112,7 @@ async def disarm(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 
@@ -125,7 +131,7 @@ async def activity(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 
@@ -144,7 +150,7 @@ async def panel_status(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 
@@ -163,7 +169,7 @@ async def last_event(ctx, contract):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 
@@ -187,7 +193,7 @@ async def get_image(ctx, contract, camera):
 
     async with aiohttp.ClientSession() as session:
         try:
-            auth = Auth(session, username, password, country)
+            auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
             installation = await Installation.retrieve(auth, contract)
 
@@ -211,7 +217,7 @@ async def request_image(ctx, contract, camera):
     country = ctx.obj["country"]
 
     async with aiohttp.ClientSession() as session:
-        auth = Auth(session, username, password, country)
+        auth = Auth(session, username, password, country, ctx.obj["user_agent"])
 
         installation = await Installation.retrieve(auth, contract)
 

@@ -1,5 +1,7 @@
 """Authentication and Request Helper."""
 import logging
+import os
+from typing import Optional
 
 import backoff
 from aiohttp import ClientSession, ClientResponse
@@ -9,6 +11,9 @@ from pyprosegur.exceptions import BackendError, NotFound
 LOGGER = logging.getLogger(__name__)
 
 SMART_SERVER_WS = "https://api-smart.prosegur.cloud/smart-server/ws"
+
+DEFAULT_USER_AGENT = "Smart/1 CFNetwork/3826.400.120 Darwin/24.3.0"
+USER_AGENT_ENV = "PYPROSEGUR_USER_AGENT"
 
 COUNTRY = {
     "AR": {
@@ -53,9 +58,18 @@ class Auth:
     """Class to make authenticated requests."""
 
     def __init__(
-        self, websession: ClientSession, user: str, password: str, country: str
+        self,
+        websession: ClientSession,
+        user: str,
+        password: str,
+        country: str,
+        user_agent: Optional[str] = None,
     ):
-        """Initialize the auth."""
+        """Initialize the auth.
+
+        The User-Agent is taken from ``user_agent`` if given, then from the
+        PYPROSEGUR_USER_AGENT environment variable, then DEFAULT_USER_AGENT.
+        """
         self.websession = websession
         self.user = user
         self.password = password
@@ -65,8 +79,11 @@ class Auth:
 
         self.smart_token = None
 
+        user_agent = user_agent or os.environ.get(USER_AGENT_ENV) or DEFAULT_USER_AGENT
+        LOGGER.debug("Using User-Agent: %s", user_agent)
+
         self.headers = {
-            "User-Agent": "Smart/1 CFNetwork/3826.400.120 Darwin/24.3.0",   #not proud, as we are starting a cat and mouse game
+            "User-Agent": user_agent,
             "Accept": "application/json, text/plain, */*",
             "Content-Type": "application/json;charset=UTF-8",
             "Origin": COUNTRY[self.country]["Origin"],
@@ -91,12 +108,18 @@ class Auth:
         )
 
         if response.status != 200:
-            LOGGER.error("%s LOGIN FAILED: %s", response.status, response.reason)
+            LOGGER.error(
+                "%s LOGIN FAILED: %s - body: %s",
+                response.status,
+                response.reason,
+                await response.text(),
+            )
             raise ConnectionRefusedError(
                 f"Could not login: {response.status} {response.reason}"
             )
 
         login = await response.json()
+        LOGGER.debug("Login result: %s", login.get("result"))
         self.headers["X-Smart-Token"] = login["data"]["token"]
 
     @backoff.on_exception(
@@ -130,21 +153,30 @@ class Auth:
 
         LOGGER.debug("Requesting %s %s %s", f"{SMART_SERVER_WS}{path}", kwargs, headers)
 
+        if resp.status != 200:
+            LOGGER.warning(
+                "%s %s returned %s %s - headers: %s - body: %s",
+                method,
+                path,
+                resp.status,
+                resp.reason,
+                dict(resp.headers),
+                await resp.text(),
+            )
+
         if 500 <= resp.status <= 600:
-            LOGGER.warning(resp.text)
             raise BackendError("Prosegur backend is unresponsive")
 
         if 404 == resp.status:
             raise NotFound()
 
         if 400 <= resp.status < 500:
-            del self.headers["X-Smart-Token"]
+            self.headers.pop("X-Smart-Token", None)
             raise ConnectionRefusedError()
 
         if resp.status != 200:
-            LOGGER.error(resp.text)
             raise ConnectionError(
-                f"{resp.status} couldn't {method} {path}: {resp.text}"
+                f"{resp.status} couldn't {method} {path}: {await resp.text()}"
             )
 
         return resp
